@@ -1,0 +1,72 @@
+name: Build and publish Unknown Soldier
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Install official Godot and Web export template
+        shell: bash
+        env:
+          GODOT_RELEASE: 4.8-stable
+        run: |
+          set -euo pipefail
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_RELEASE}"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -O "$base/Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          curl -fsSL --retry 3 -O "$base/Godot_v${GODOT_RELEASE}_export_templates.tpz"
+          unzip -q "Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          install -m 755 "Godot_v${GODOT_RELEASE}_linux.x86_64" "$RUNNER_TEMP/godot"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable"
+          python3 - <<'PY'
+          import os, zipfile, pathlib, shutil
+          dest = pathlib.Path.home()/".local/share/godot/export_templates/4.8.stable"
+          with zipfile.ZipFile("Godot_v4.8-stable_export_templates.tpz") as z:
+              wanted = [n for n in z.namelist() if pathlib.PurePosixPath(n).name.startswith("web") and n.endswith(".zip")]
+              assert wanted, "No Web templates found"
+              for n in wanted:
+                  with z.open(n) as src, (dest/pathlib.PurePosixPath(n).name).open("wb") as out:
+                      shutil.copyfileobj(src, out)
+          PY
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Import and export
+        run: |
+          mkdir -p build
+          godot --headless --editor --import --path .
+          godot --headless --path . --export-release Web build/index.html
+          test -s build/index.html
+          test -s build/index.wasm
+          test -s build/index.pck
+          cp assets/FONT-LICENSE.txt build/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unknown-soldier-v09-web
+          path: build/
+          if-no-files-found: error
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: build/
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy site
+        id: deployment
+        uses: actions/deploy-pages@v4

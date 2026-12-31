@@ -1,0 +1,6 @@
+V0.9 Web preparation, Godot 4.8
+Desktop headless clean import: PASS.
+Existing Godot self-test: PASS, zero failures (all five rounds, four weather switches, street lamps).
+Web export attempt: BLOCKED -- official web_nothreads_debug.zip and web_nothreads_release.zip templates not installed.
+GitHub Actions build configuration created and YAML parsed; remote build has not yet run.
+Actual web runtime, browser performance and public URL remain unverified.
